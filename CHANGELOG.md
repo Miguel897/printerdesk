@@ -8,6 +8,8 @@ published as 1.0.0 and 1.1.0.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-29
+
 ### Changed
 
 - PDFium (used to show and print PDF pages) updated from 157.0.8100 to 160.0.8179.
