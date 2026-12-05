@@ -1,11 +1,14 @@
 # Weekly NuGet updates and monthly GitHub Actions updates, each grouped so that strict branch
 # protection does not force an update-branch + CI rerun per PR. Review by hand before merging.
+# cooldown: version updates wait 7 days after a release (supply-chain safeguard); security updates do not.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       tests:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
@@ -13,6 +16,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
