@@ -12,6 +12,9 @@ published as 1.0.0 and 1.1.0.
 
 - PDFium (used to show and print PDF pages) updated from 160.0.8179 to 160.0.8193.
 - Third-party notices: removed a duplicated copy of the FreeType license.
+- **Save PDF** now uses PDFium, which PrinterDesk already bundles, instead of PDFsharp (whose newer
+  versions are AGPL-licensed). Saved files look the same: scans stay as the original JPEG data and PDF
+  pages are copied as they are. PDFsharp and two of its dependencies are no longer bundled.
 
 ## [0.4.1] - 2026-11-29
 

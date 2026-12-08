@@ -250,9 +250,10 @@ Document
 - Crash recovery (v1 F27) keeps working: scan JPEGs stay in the session folder; the state is
   serialized next to them.
 - **Save**: scan JPEGs embedded without recompression (as v1); PDF pages **imported as vector**
-  with PDFsharp (`PdfDocumentOpenMode.Import`), user rotation as `/Rotate`; written to a temp file
-  and moved over the target (atomic). Note: PDFsharp import drops `/AcroForm`, so form fields of an
-  opened PDF are not interactive in the saved copy (values stay visible).
+  with PDFium (`FPDF_ImportPagesByIndex`; PDFsharp until 0.4.x), user rotation as `/Rotate`; PNG
+  pages decoded by the app and embedded as Flate images; written to a temp file and moved over the
+  target (atomic). Note: page import drops `/AcroForm`, so form fields of an opened PDF are not
+  interactive in the saved copy (values stay visible).
 
 ### 7.5 Data size and speed
 

@@ -1,4 +1,6 @@
-using PdfSharp.Pdf.IO;
+using System.Buffers.Binary;
+using System.IO.Compression;
+using PrinterDesk.Core.Pdfium;
 using PrinterDesk.Core.Documents;
 using PrinterDesk.Core.Scanning;
 using PrinterDesk.Core.Settings;
@@ -8,7 +10,7 @@ namespace PrinterDesk.Core.Tests;
 public class DocumentTests
 {
     [Fact]
-    public void Pdf_has_one_page_per_scan_sized_by_dpi_and_rotated()
+    public async Task Pdf_has_one_page_per_scan_sized_by_dpi_and_rotated()
     {
         using var temp = new TempFolder();
         var session = new WorkingSession(temp.Path);
@@ -18,13 +20,117 @@ public class DocumentTests
         second.Rotate(90);
         var pdfPath = Path.Combine(temp.Path, "out.pdf");
 
-        PdfExporter.Export([first, second], pdfPath);
+        using var pdfs = new PdfSources();
+        PdfExporter.Export([first, second], pdfPath, pdfs, OpenFileTests.NoDecoder);
 
-        using var pdf = PdfReader.Open(pdfPath, PdfDocumentOpenMode.Import);
+        using var pdf = await PdfiumDocument.OpenAsync(File.ReadAllBytes(pdfPath));
         Assert.Equal(2, pdf.PageCount);
-        Assert.Equal(72, pdf.Pages[0].Width.Point, precision: 1);  // 150 px @ 150 dpi = 1 in
-        Assert.Equal(100.8, pdf.Pages[0].Height.Point, precision: 1);
-        Assert.Equal(90, pdf.Pages[1].Rotate);
+        Assert.Equal(72, pdf.PageSizes[0].Width, precision: 1);  // 150 px @ 150 dpi = 1 in
+        Assert.Equal(100.8, pdf.PageSizes[0].Height, precision: 1);
+        Assert.Equal((100.8, 72), (Math.Round(pdf.PageSizes[1].Width, 1), Math.Round(pdf.PageSizes[1].Height, 1))); // turned
+        // Embedded as is: the scan's JPEG bytes appear unchanged in the file (no recompression).
+        Assert.True(File.ReadAllBytes(pdfPath).AsSpan().IndexOf(jpeg) >= 0);
+    }
+
+    [Fact]
+    public async Task Png_pages_are_decoded_by_the_app_and_embedded_without_transparency()
+    {
+        using var temp = new TempFolder();
+        var png = Path.Combine(temp.Path, "picture.png");
+        File.WriteAllBytes(png, Png(40, 20, dpi: 96));
+        using var pdfs = new PdfSources();
+        var session = new WorkingSession(Path.Combine(temp.Path, "session"));
+        var page = Assert.Single(await DocumentImporter.ImportAsync(png, session, pdfs));
+        var output = Path.Combine(temp.Path, "out.pdf");
+
+        // Stand-in for the app's WPF decoder: left half red, right half "transparent" already blended to white.
+        PdfExporter.Export([page], output, pdfs, path =>
+        {
+            var pixels = new byte[40 * 4 * 20];
+            for (var i = 0; i < pixels.Length; i += 4)
+                (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = i / 4 % 40 < 20 ? ((byte)0, (byte)0, (byte)255, (byte)255) : ((byte)255, (byte)255, (byte)255, (byte)255);
+            return new RenderedBitmap(40, 20, 160, pixels);
+        });
+
+        using var pdf = await PdfiumDocument.OpenAsync(File.ReadAllBytes(output));
+        Assert.Equal((30, 15), (pdf.PageSizes[0].Width, pdf.PageSizes[0].Height)); // 40 × 20 px at 96 dpi
+        var bitmap = await pdf.RenderAsync(0, 0, 40, 20, forPrinting: false);
+        Assert.Equal((0, 0, 255), (bitmap.Pixels[10 * 160 + 5 * 4], bitmap.Pixels[10 * 160 + 5 * 4 + 1], bitmap.Pixels[10 * 160 + 5 * 4 + 2]));
+        Assert.Equal(255, bitmap.Pixels[10 * 160 + 35 * 4]);
+        Assert.DoesNotContain("/SMask", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(output)));
+    }
+
+    [Fact]
+    public void Image_info_reads_jpeg_and_png_headers()
+    {
+        using var temp = new TempFolder();
+        var png = Path.Combine(temp.Path, "a.png");
+        File.WriteAllBytes(png, Png(7, 3, dpi: 300));
+        var notImage = Path.Combine(temp.Path, "b.png");
+        File.WriteAllText(notImage, "not an image");
+
+        var jpeg = ImageInfo.Read(Fixture.PathOf("page.jpg"));
+        var info = ImageInfo.Read(png);
+
+        Assert.Equal((150, 210, true), (jpeg.Width, jpeg.Height, jpeg.IsJpeg));
+        Assert.Equal((7, 3, false), (info.Width, info.Height, info.IsJpeg));
+        Assert.Equal(300, info.Dpi, precision: 0);
+        Assert.Throws<InvalidDataException>(() => ImageInfo.Read(notImage));
+    }
+
+    /// <summary>A valid RGB PNG of the given size, white, with a pHYs chunk.</summary>
+    private static byte[] Png(int width, int height, double dpi)
+    {
+        using var output = new MemoryStream();
+        output.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        void Chunk(string type, byte[] data)
+        {
+            var header = new byte[8];
+            BinaryPrimitives.WriteInt32BigEndian(header, data.Length);
+            System.Text.Encoding.ASCII.GetBytes(type).CopyTo(header, 4);
+            output.Write(header);
+            output.Write(data);
+            var crc = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(crc, Crc32([.. header.AsSpan(4), .. data]));
+            output.Write(crc);
+        }
+
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), height);
+        ihdr[8] = 8; // bit depth
+        ihdr[9] = 2; // RGB
+        Chunk("IHDR", ihdr);
+        var phys = new byte[9];
+        var perMetre = (uint)Math.Round(dpi / 0.0254);
+        BinaryPrimitives.WriteUInt32BigEndian(phys, perMetre);
+        BinaryPrimitives.WriteUInt32BigEndian(phys.AsSpan(4), perMetre);
+        phys[8] = 1;
+        Chunk("pHYs", phys);
+        var raw = new MemoryStream();
+        using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            for (var y = 0; y < height; y++)
+            {
+                z.WriteByte(0); // filter: none
+                z.Write(Enumerable.Repeat((byte)255, width * 3).ToArray());
+            }
+        }
+        Chunk("IDAT", raw.ToArray());
+        Chunk("IEND", []);
+        return output.ToArray();
+    }
+
+    private static uint Crc32(byte[] data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var k = 0; k < 8; k++)
+                crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+        }
+        return ~crc;
     }
 
     [Fact]
@@ -32,7 +138,9 @@ public class DocumentTests
     {
         using var temp = new TempFolder();
 
-        Assert.Throws<InvalidOperationException>(() => PdfExporter.Export([], Path.Combine(temp.Path, "out.pdf")));
+        using var pdfs = new PdfSources();
+
+        Assert.Throws<InvalidOperationException>(() => PdfExporter.Export([], Path.Combine(temp.Path, "out.pdf"), pdfs, OpenFileTests.NoDecoder));
     }
 
     [Fact]
