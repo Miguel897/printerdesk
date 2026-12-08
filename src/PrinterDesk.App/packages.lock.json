@@ -14,15 +14,9 @@
         "resolved": "8.0.0",
         "contentHash": "AJy/KVjXgUbgjf6HiI8wAk4DSSq0SCmvXQF8aU6IB+pnIQq+YJvofvMczug2hqO8yEvnQY557ryew66KPpyCsA=="
       },
-      "System.Reactive": {
-        "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "erBZjkQHWL9jpasCE/0qKAryzVBJFxGHVBAvgRN1bzM0q2s1S4oYREEEL0Vb+1kA/6BKb5FjUZMp5VXmy+gzkQ=="
-      },
       "printerdesk.core": {
         "type": "Project",
         "dependencies": {
-          "Zeroconf": "[3.7.16, )",
           "bblanchon.PDFium.Win32": "[160.0.8193, )"
         }
       },
@@ -31,15 +25,6 @@
         "requested": "[160.0.8193, )",
         "resolved": "160.0.8193",
         "contentHash": "X/PKlgXjlaOaQ0et8WSfAAXmj+21tCHP1c2MHAZkLJBTd7iyLx+NCd7bgfZhKWZXqZR8HOp6Ao9+MuKexziPZQ=="
-      },
-      "Zeroconf": {
-        "type": "CentralTransitive",
-        "requested": "[3.7.16, )",
-        "resolved": "3.7.16",
-        "contentHash": "7NrPhT8r6a76TYVIuT0jSjLrWdwFNY0GaX1VWB6WVtI+4s3E+5Skd4IASjtEG6HFxWM4dbwPA5CpUCSFWmoYUg==",
-        "dependencies": {
-          "System.Reactive": "5.0.0"
-        }
       }
     },
     "net10.0-windows7.0/win-x64": {
