@@ -11,6 +11,9 @@ published as 1.0.0 and 1.1.0.
 ### Changed
 
 - PDFium (used to show and print PDF pages) updated from 160.0.8179 to 160.0.8193.
+- Scanner discovery now uses the Windows DNS client (DNS-SD) instead of the Zeroconf library, which
+  removes two bundled packages (Zeroconf and System.Reactive). It finds scanners that Zeroconf missed
+  on some networks.
 - Third-party notices: removed a duplicated copy of the FreeType license.
 
 ## [0.4.1] - 2026-11-29
