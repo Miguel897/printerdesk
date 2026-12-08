@@ -8,6 +8,11 @@ published as 1.0.0 and 1.1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- PDFium (used to show and print PDF pages) updated from 160.0.8179 to 160.0.8193.
+- Third-party notices: removed a duplicated copy of the FreeType license.
+
 ## [0.4.1] - 2026-11-29
 
 ### Changed
