@@ -1,5 +1,3 @@
-using Zeroconf;
-
 namespace PrinterDesk.Core.Discovery;
 
 public sealed record DiscoveredScanner(string Name, Uri BaseUri)
@@ -17,28 +15,46 @@ public sealed record DiscoveredScanner(string Name, Uri BaseUri)
     }
 }
 
-/// <summary>Finds eSCL scanners on the local network via mDNS (<c>_uscan._tcp</c>).</summary>
+/// <summary>Finds eSCL scanners on the local network via mDNS (<c>_uscan._tcp</c>), using the Windows DNS client.</summary>
 public static class ScannerDiscovery
 {
-    private const string Service = "_uscan._tcp.local.";
+    private const string Service = "_uscan._tcp.local";
+    private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(2);
 
     public static async Task<IReadOnlyList<DiscoveredScanner>> FindAsync(TimeSpan scanTime, CancellationToken ct = default)
     {
-        var hosts = await ZeroconfResolver.ResolveAsync(Service, scanTime, cancellationToken: ct).ConfigureAwait(false);
+        var names = await DnsSdNative.BrowseAsync(Service, scanTime, ct).ConfigureAwait(false);
+        var instances = await Task.WhenAll(names.Select(n => DnsSdNative.ResolveAsync(n, ResolveTimeout, ct))).ConfigureAwait(false);
+
         var result = new List<DiscoveredScanner>();
-
-        foreach (var host in hosts)
+        foreach (var instance in instances)
         {
-            if (!host.Services.TryGetValue(Service, out var service))
-                continue;
-
-            var txt = service.Properties.FirstOrDefault() ?? new Dictionary<string, string>();
-            var root = txt.TryGetValue("rs", out var rs) && !string.IsNullOrWhiteSpace(rs) ? rs.Trim('/') : "eSCL";
-            var name = txt.TryGetValue("ty", out var ty) && !string.IsNullOrWhiteSpace(ty) ? ty : host.DisplayName;
-
-            result.Add(new DiscoveredScanner(name, new Uri($"http://{host.IPAddress}:{service.Port}/{root}/")));
+            if (instance is { Port: > 0 } && ToScanner(instance) is { } scanner && !result.Contains(scanner))
+                result.Add(scanner);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The eSCL root from a resolved instance: TXT <c>rs</c> is the path (default <c>eSCL</c>), <c>ty</c> the
+    /// model name (default: the instance name without the service suffix).
+    /// </summary>
+    internal static DiscoveredScanner? ToScanner(DnsSdNative.Instance instance)
+    {
+        var host = instance.Address?.ToString() ?? instance.HostName?.TrimEnd('.');
+        if (string.IsNullOrEmpty(host))
+            return null;
+
+        var p = instance.Properties;
+        var root = p.TryGetValue("rs", out var rs) && !string.IsNullOrWhiteSpace(rs) ? rs.Trim('/') : "eSCL";
+        var name = p.TryGetValue("ty", out var ty) && !string.IsNullOrWhiteSpace(ty) ? ty : DisplayName(instance.Name);
+        return new DiscoveredScanner(name, new Uri($"http://{host}:{instance.Port}/{root}/"));
+    }
+
+    private static string DisplayName(string instanceName)
+    {
+        var i = instanceName.IndexOf("._uscan.", StringComparison.OrdinalIgnoreCase);
+        return i > 0 ? instanceName[..i] : instanceName;
     }
 }
