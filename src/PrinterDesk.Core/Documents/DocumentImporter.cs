@@ -1,4 +1,3 @@
-using PdfSharp.Drawing;
 using PrinterDesk.Core.Pdfium;
 
 namespace PrinterDesk.Core.Documents;
@@ -43,10 +42,10 @@ public static class DocumentImporter
                     .ToList();
             }
 
-            using var image = XImage.FromFile(copy);
-            return [new DocumentPage { FilePath = copy, Dpi = ImageDpi(image.PixelWidth, image.PixelHeight, image.HorizontalResolution) }];
+            var image = ImageInfo.Read(copy);
+            return [new DocumentPage { FilePath = copy, Dpi = ImageDpi(image.Width, image.Height, image.Dpi) }];
         }
-        catch (Exception ex) when (ex is ImportException or PdfOpenException or InvalidOperationException or IOException or NotSupportedException)
+        catch (Exception ex) when (ex is ImportException or PdfOpenException or InvalidOperationException or IOException or InvalidDataException or NotSupportedException)
         {
             File.Delete(copy);
             if (ex is ImportException)

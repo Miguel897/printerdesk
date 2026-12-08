@@ -1,6 +1,3 @@
-using PdfSharp.Drawing;
-using PdfSharp.Pdf;
-using PdfSharp.Pdf.IO;
 using PrinterDesk.Core.Documents;
 using PrinterDesk.Core.Pdfium;
 
@@ -12,16 +9,13 @@ public class OpenFileTests
     private static string MakePdf(string folder, string? password = null)
     {
         var path = Path.Combine(folder, password is null ? "input.pdf" : "locked.pdf");
-        using var document = new PdfDocument();
-        var first = document.AddPage();
-        first.Width = XUnit.FromPoint(200);
-        first.Height = XUnit.FromPoint(100);
-        using (var gfx = XGraphics.FromPdfPage(first))
-            gfx.DrawRectangle(XBrushes.Black, 0, 0, 100, 100);
-        document.AddPage().Size = PdfSharp.PageSize.A4;
-        if (password is not null)
-            document.SecuritySettings.UserPassword = password;
-        document.Save(path);
+        var pdf = new RawPdf();
+        var pages = pdf.Reserve();
+        var content = pdf.AddStream("<<>>", "0 0 0 rg 0 0 100 100 re f");
+        var first = pdf.Add($"<</Type /Page /Parent {pages} 0 R /MediaBox [0 0 200 100] /Contents {content} 0 R>>");
+        var second = pdf.Add($"<</Type /Page /Parent {pages} 0 R /MediaBox [0 0 595 842]>>");
+        pdf.Set(pages, $"<</Type /Pages /Kids [{first} 0 R {second} 0 R] /Count 2>>");
+        pdf.Save(path, pdf.Add($"<</Type /Catalog /Pages {pages} 0 R>>"), password);
         return path;
     }
 
@@ -111,14 +105,18 @@ public class OpenFileTests
         pdfPages[0].Rotate(90);
         var output = Path.Combine(temp.Path, "out.pdf");
 
-        PdfExporter.Export([pdfPages[0], scan, pdfPages[1]], output);
+        PdfExporter.Export([pdfPages[0], scan, pdfPages[1]], output, pdfs, NoDecoder);
 
-        using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        using var result = await PdfiumDocument.OpenAsync(File.ReadAllBytes(output));
         Assert.Equal(3, result.PageCount);
-        Assert.Equal(90, result.Pages[0].Rotate);
-        Assert.Equal(200, result.Pages[0].Width.Point, precision: 1); // the page itself, not a picture of it
-        Assert.Equal(595, result.Pages[2].Width.Point, precision: 0);
+        Assert.Equal((100, 200), result.PageSizes[0]); // 200 × 100 turned a quarter: the page itself, not a picture of it
+        Assert.Equal((595, 842), result.PageSizes[2]);
+        var turned = await result.RenderAsync(0, 0, 20, 40, forPrinting: false);
+        Assert.Equal(0, Pixel(turned, 10, 5));         // black half on top after the user's quarter turn
+        Assert.Equal(255, Pixel(turned, 10, 35));
     }
+
+    internal static RenderedBitmap NoDecoder(string path) => throw new InvalidOperationException($"Unexpected decode of {path}.");
 
     [Fact]
     public async Task Session_restores_pdf_pages_and_keeps_shared_pdf_until_cleared()

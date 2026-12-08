@@ -105,6 +105,6 @@ tests/PrinterDesk.Core.Tests  xUnit tests (fixtures captured from an HP ENVY 640
 
 [MIT](LICENSE)
 
-PrinterDesk.exe bundles PDFium, PDFsharp, CommunityToolkit.Mvvm and the .NET
+PrinterDesk.exe bundles PDFium, CommunityToolkit.Mvvm and the .NET
 runtime. Their licenses are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), also shown in the app
 under **ⓘ › Third-party notices**.
