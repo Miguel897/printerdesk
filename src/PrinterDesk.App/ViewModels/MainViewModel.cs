@@ -719,7 +719,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void SavePdf() => Save("PDF document (*.pdf)|*.pdf", ".pdf", path =>
     {
-        PdfExporter.Export(Pages.Select(p => p.Page), path);
+        PdfExporter.Export(Pages.Select(p => p.Page), path, _pdfs, ImageDecoder.DecodeOnWhite);
         return $"Saved {Path.GetFileName(path)}";
     });
 
@@ -751,7 +751,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             message = export(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PdfSharp.PdfSharpException or Core.Pdfium.PdfOpenException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or NotSupportedException or Core.Pdfium.PdfOpenException)
         {
             _dialogs.ShowError($"Could not save the file.\n\n{ex.Message}");
             return;

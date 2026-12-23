@@ -155,7 +155,7 @@ Single main window, WPF.
 | Runtime | .NET 10 (LTS, supported to Nov 2028) | .NET 8 support ends Nov 2026 |
 | UI | WPF + MVVM (`CommunityToolkit.Mvvm`) | Mature, native Windows desktop |
 | PDF preview | `Microsoft.Web.WebView2` | Uses runtime preinstalled on Win 10/11 |
-| PDF writing | `PDFsharp` 6.x (MIT) | JPEG pages → PDF without re-encoding |
+| PDF writing | PDFium (already bundled; PDFsharp until 0.4.x) | JPEG pages → PDF without re-encoding |
 | mDNS discovery | `Zeroconf` (MIT) | Fallback: manual IP |
 | eSCL client | Own code over `HttpClient` + `System.Xml.Linq` | ~300 lines |
 | Tests | xUnit + fake `HttpMessageHandler` | Core library only |

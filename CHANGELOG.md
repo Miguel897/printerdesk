@@ -15,6 +15,9 @@ published as 1.0.0 and 1.1.0.
   removes two bundled packages (Zeroconf and System.Reactive). It finds scanners that Zeroconf missed
   on some networks.
 - Third-party notices: removed a duplicated copy of the FreeType license.
+- **Save PDF** now uses PDFium, which PrinterDesk already bundles, instead of PDFsharp (whose newer
+  versions are AGPL-licensed). Saved files look the same: scans stay as the original JPEG data and PDF
+  pages are copied as they are. PDFsharp and two of its dependencies are no longer bundled.
 
 ## [0.4.1] - 2026-11-29
 

@@ -32,6 +32,9 @@ public sealed class PdfiumDocument : IDisposable
 
     public int PageCount => PageSizes.Count;
 
+    /// <summary>The FPDF_DOCUMENT, for use on the PDFium thread only (e.g. to import its pages).</summary>
+    internal nint Handle => _document != 0 ? _document : throw new ObjectDisposedException(nameof(PdfiumDocument));
+
     /// <summary>Password-protected files are refused: PrinterDesk has no password prompt.</summary>
     public static Task<PdfiumDocument> OpenAsync(byte[] bytes) => PdfiumThread.Invoke(() =>
     {
