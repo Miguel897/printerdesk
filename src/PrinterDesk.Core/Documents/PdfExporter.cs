@@ -28,9 +28,32 @@ public static class PdfExporter
         var output = new MemoryStream();
         PdfiumThread.Invoke(() => Build(list, sources, images, output)).GetAwaiter().GetResult();
 
+        var bytes = PdfInfo.SetCreator(output.ToArray(), "PrinterDesk", DateTimeOffset.Now);
+
+        // Written next to the target and moved over it, so a failed save never leaves a half-written PDF.
         var temp = path + ".tmp";
-        File.WriteAllBytes(temp, output.ToArray());
-        File.Move(temp, path, overwrite: true);
+        try
+        {
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            DeleteQuietly(temp);
+            throw;
+        }
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The original error is the one worth reporting.
+        }
     }
 
     private sealed record Image(ImageInfo Info, byte[]? Jpeg, RenderedBitmap? Bitmap);
