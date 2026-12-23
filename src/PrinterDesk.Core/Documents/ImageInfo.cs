@@ -69,7 +69,7 @@ public sealed record ImageInfo(int Width, int Height, double Dpi, bool IsJpeg)
         {
             var length = (int)BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(i));
             var type = b.AsSpan(i + 4, 4);
-            if (length < 0 || i + 8 + length > b.Length)
+            if (length < 0 || length > b.Length - i - 8) // no overflow on huge declared lengths
                 break;
             var data = b.AsSpan(i + 8, length);
             if (type.SequenceEqual("IHDR"u8) && length >= 8)

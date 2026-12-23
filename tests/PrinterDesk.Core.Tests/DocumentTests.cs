@@ -76,6 +76,11 @@ public class DocumentTests
         Assert.Equal((7, 3, false), (info.Width, info.Height, info.IsJpeg));
         Assert.Equal(300, info.Dpi, precision: 0);
         Assert.Throws<InvalidDataException>(() => ImageInfo.Read(notImage));
+
+        // A damaged chunk length near int.MaxValue must not overflow the bounds check.
+        var damaged = Path.Combine(temp.Path, "c.png");
+        File.WriteAllBytes(damaged, [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x7F, 0xFF, 0xFF, 0xF0, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 0]);
+        Assert.Throws<InvalidDataException>(() => ImageInfo.Read(damaged));
     }
 
     /// <summary>A valid RGB PNG of the given size, white, with a pHYs chunk.</summary>
