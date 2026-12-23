@@ -30,6 +30,46 @@ public class DocumentTests
         Assert.Equal((100.8, 72), (Math.Round(pdf.PageSizes[1].Width, 1), Math.Round(pdf.PageSizes[1].Height, 1))); // turned
         // Embedded as is: the scan's JPEG bytes appear unchanged in the file (no recompression).
         Assert.True(File.ReadAllBytes(pdfPath).AsSpan().IndexOf(jpeg) >= 0);
+        // The app is named as the creator (appended as an incremental update after PDFium's own Info).
+        var text = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(pdfPath));
+        Assert.Contains("/Creator(PrinterDesk)/Producer(PDFium)", text);
+        Assert.Matches(@"/Info 3 0 R/Prev \d+", text);
+        Assert.False(File.Exists(pdfPath + ".tmp"));
+    }
+
+    [Fact]
+    public void Pdf_info_update_points_at_the_new_info_object()
+    {
+        var original = "%PDF-1.7\n1 0 obj\n<</Type/Catalog>>\nendobj\nxref\n0 2\n0000000000 65535 f\r\n0000000009 00000 n\r\n" +
+                       "trailer\n<<\n/Root 1 0 R\n/Size 2/ID[<AB><AB>]>>\nstartxref\n42\n%%EOF\n";
+        var bytes = System.Text.Encoding.Latin1.GetBytes(original);
+
+        var updated = System.Text.Encoding.Latin1.GetString(PdfInfo.SetCreator(bytes, "A (b)", new DateTimeOffset(2026, 12, 23, 10, 5, 0, TimeSpan.FromHours(1))));
+
+        Assert.StartsWith(original, updated);
+        var objectAt = updated.IndexOf("2 0 obj", original.Length, StringComparison.Ordinal);
+        Assert.Contains("<</Creator(A \\(b\\))/Producer(PDFium)/CreationDate(D:20261223100500+01'00')>>", updated);
+        Assert.Contains($"xref\n0 1\n0000000000 65535 f\r\n2 1\n{objectAt:D10} 00000 n\r\n", updated);
+        Assert.Contains("/Size 3/Root 1 0 R/Info 2 0 R/Prev 42/ID[<AB><AB>]>>", updated);
+        var xrefAt = updated.LastIndexOf("xref\n0 1", StringComparison.Ordinal);
+        Assert.EndsWith($"startxref\n{xrefAt}\n%%EOF\n", updated);
+        // Anything without a classic trailer is left alone.
+        var noTrailer = bytes[..10];
+        Assert.Same(noTrailer, PdfInfo.SetCreator(noTrailer, "A", DateTimeOffset.Now));
+    }
+
+    [Fact]
+    public void Failed_pdf_save_leaves_no_temp_file()
+    {
+        using var temp = new TempFolder();
+        var session = new WorkingSession(temp.Path);
+        var page = session.AddPage(Fixture.Bytes("page.jpg"), dpi: 150);
+        var target = Path.Combine(temp.Path, "out.pdf");
+        Directory.CreateDirectory(target); // the move over it fails
+
+        using var pdfs = new PdfSources();
+        Assert.ThrowsAny<Exception>(() => PdfExporter.Export([page], target, pdfs, OpenFileTests.NoDecoder));
+        Assert.False(File.Exists(target + ".tmp"));
     }
 
     [Fact]
